@@ -192,7 +192,8 @@ function calculate(){
   if(hit.axis===0)vx=-vx;else vy=-vy;
   hits++;const epsilon=.05;x+=vx*epsilon;y+=vy*epsilon;remaining-=epsilon;
  }
- return{points,hits,total,angle,aimEnd};
+ const launchEnd={x:shot.x+vx*L,y:shot.y+vy*L};
+ return{points,hits,total,angle,aimEnd,launchEnd};
 }
 function render(){
  ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -212,19 +213,15 @@ function render(){
    if(!pts||pts.length<2)return;
    ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
    pts.slice(1).forEach(p=>ctx.lineTo(p.x,p.y));
-   // 外側の白い縁は極細。水色は100px固定で、背景がはっきり透ける薄さにする。
-   ctx.shadowBlur=0;
-   ctx.strokeStyle='rgba(255,255,255,.38)';
-   ctx.lineWidth=102;ctx.stroke();
-   ctx.strokeStyle='rgba(125,225,255,.07)';
-   ctx.lineWidth=100;
-   ctx.shadowColor='rgba(150,235,255,.05)';ctx.shadowBlur=1;ctx.stroke();
-   // ガラス表面のハイライトもごく薄くする。
-   ctx.shadowBlur=0;ctx.strokeStyle='rgba(225,250,255,.07)';
-   ctx.lineWidth=1;ctx.stroke();
-   // 中央ラインは細い黒線で固定し、水色ラインの太さに連動させない。
-   ctx.strokeStyle='rgba(8,18,28,.82)';
-   ctx.lineWidth=2.1;ctx.stroke();
+   ctx.strokeStyle='rgba(125,225,255,.28)';
+   ctx.lineWidth=Math.max(5,lineWidth*3.7);
+   ctx.shadowColor='rgba(150,235,255,.16)';ctx.shadowBlur=2;ctx.stroke();
+   // ガラス表面の淡いハイライト
+   ctx.shadowBlur=0;ctx.strokeStyle='rgba(225,250,255,.24)';
+   ctx.lineWidth=Math.max(1.4,lineWidth*.95);ctx.stroke();
+   // 中央ラインは黒。背景を完全に塗りつぶさない濃さにする。
+   ctx.strokeStyle='rgba(8,18,28,.78)';
+   ctx.lineWidth=Math.max(1.1,lineWidth*.72);ctx.stroke();
   };
   drawGlassPath(result.points);
   ctx.restore();
@@ -245,7 +242,18 @@ function render(){
   ctx.shadowColor='rgba(255,255,255,.7)';ctx.shadowBlur=7;ctx.stroke();
   ctx.restore();
  }
- if(shot&&aim&&result){ctx.save();ctx.beginPath();ctx.moveTo(shot.x,shot.y);ctx.lineTo(result.aimEnd.x,result.aimEnd.y);ctx.strokeStyle='rgba(255,255,255,.38)';ctx.lineWidth=1;ctx.setLineDash([5,5]);ctx.stroke();ctx.restore()}
+ if(shot&&aim&&result){
+  // 引っ張った方向と反対向きに、実際の発射方向を矢印で表示する。
+  const a=result.launchEnd,dx=a.x-shot.x,dy=a.y-shot.y,len=Math.hypot(dx,dy);
+  if(len>2){
+   const ux=dx/len,uy=dy/len,head=Math.max(13,Math.min(25,len*.22));
+   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+   ctx.strokeStyle='rgba(15,25,38,.8)';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(shot.x,shot.y);ctx.lineTo(a.x,a.y);ctx.stroke();
+   ctx.strokeStyle='#ffe36e';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(shot.x,shot.y);ctx.lineTo(a.x,a.y);ctx.stroke();
+   ctx.fillStyle='#ffe36e';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(a.x-ux*head-uy*head*.62,a.y-uy*head+ux*head*.62);ctx.lineTo(a.x-ux*head+uy*head*.62,a.y-uy*head-ux*head*.62);ctx.closePath();ctx.fill();
+   ctx.restore();
+  }
+ }
  $('angle').textContent=result?result.angle.toFixed(2)+'°':'—';$('count').textContent=result?result.hits+'回':'—';$('travel').textContent=result?Math.round(result.total)+'px':'—';
  syncAimZone();
 }
@@ -348,7 +356,10 @@ canvas.addEventListener('pointerdown',e=>{
 });
 aimZone.addEventListener('pointerdown',e=>{
  if(mode!=='aim'||!shot)return;
- e.preventDefault();dragging=true;aimZone.setPointerCapture(e.pointerId);aim=point(e);render();
+ const p=point(e),grabRadius=Math.max(44,canvas.width*.105);
+ // キャラクター付近から引っ張り始めたときだけショット操作にする。
+ if(Math.hypot(p.x-shot.x,p.y-shot.y)>grabRadius)return;
+ e.preventDefault();dragging=true;aimZone.setPointerCapture(e.pointerId);aim=p;render();
 });
 aimZone.addEventListener('pointermove',e=>{if(dragging){e.preventDefault();aim=point(e);render()}});
 aimZone.addEventListener('pointerup',e=>{dragging=false;render()});
